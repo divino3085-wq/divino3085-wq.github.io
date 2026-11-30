@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CAVE Pet Shop — Painel Admin</title>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--yellow:#FFDE59;--yellow-deep:#F5C518;--ink:#241F13;--soft:#4A4227;--cream:#FFF7DE;--coral:#E8432E;--teal:#1F9E77;--line:rgba(36,31,19,.16)}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,sans-serif;background:var(--cream);color:var(--ink)}
+h1,h2,.num{font-family:Fredoka,sans-serif;margin:0}
+[hidden]{display:none!important}
+button,input,select{font:inherit}
+.btn{background:var(--ink);color:var(--yellow);border:0;border-radius:10px;padding:10px 16px;font-weight:600;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink);border:2px solid var(--ink)}
+.btn:disabled{opacity:.5}
+input,select{border:2px solid var(--line);border-radius:10px;padding:9px 12px;background:#fff;color:var(--ink)}
+#login{min-height:100vh;display:grid;place-items:center;background:var(--yellow);padding:16px}
+.card{background:#fff;border-radius:18px;padding:28px;box-shadow:0 10px 30px rgba(36,31,19,.15)}
+#login form{display:grid;gap:12px;width:min(360px,100%)}
+.err{color:var(--coral);font-size:14px;min-height:18px;margin:0}
+header{background:var(--yellow);display:flex;justify-content:space-between;align-items:center;padding:14px 24px;position:sticky;top:0;z-index:5}
+.wrap{max-width:1100px;margin:0 auto;padding:24px 16px 60px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:20px}
+.stat{background:#fff;border-radius:14px;padding:16px;border:1px solid var(--line)}
+.stat small{color:var(--soft)}.num{font-size:26px;display:block;margin-top:4px}
+.tabs{display:flex;gap:8px;margin-bottom:14px}
+.tab{background:#fff;border:2px solid var(--line);border-radius:999px;padding:8px 18px;cursor:pointer;font-weight:600}
+.tab.on{background:var(--ink);color:var(--yellow);border-color:var(--ink)}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.filters input[type=search]{flex:1;min-width:200px}
+.tablebox{background:#fff;border-radius:14px;border:1px solid var(--line);overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:12px 14px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{background:#FFF1B8;font-size:12px;text-transform:uppercase;letter-spacing:.4px}
+tbody tr{cursor:pointer}tbody tr:hover{background:#FFFBEA}
+.pill{border-radius:999px;padding:3px 10px;font-size:12px;font-weight:600;background:#FFF1B8}
+.pill.Concluído{background:#CDEFE2;color:#0f5c43}.pill.Cancelado{background:#FAD3CD;color:#8f2113}
+.empty{padding:30px;text-align:center;color:var(--soft)}
+dialog{border:0;border-radius:18px;padding:24px;width:min(480px,92vw)}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+dl{display:grid;grid-template-columns:130px 1fr;gap:8px 12px;margin:16px 0;font-size:14px}
+dt{color:var(--soft)}dd{margin:0;word-break:break-word}
+.row{display:flex;gap:8px;justify-content:flex-end;align-items:center;margin-top:16px}
+</style>
+</head>
+<body>
+
+<section id="login">
+  <form class="card" id="loginForm">
+    <h1>Painel Admin</h1>
+    <input type="email" id="email" placeholder="E-mail" required autocomplete="username">
+    <input type="password" id="senha" placeholder="Senha" required autocomplete="current-password">
+    <p class="err" id="loginErr"></p>
+    <button class="btn" id="loginBtn">Entrar</button>
+  </form>
+</section>
+
+<div id="app" hidden>
+  <header>
+    <h2>CAVE Pet Shop · Admin</h2>
+    <div><button class="btn ghost" id="refresh">Atualizar</button> <button class="btn" id="logout">Sair</button></div>
+  </header>
+  <div class="wrap">
+    <div class="stats" id="stats"></div>
+    <div class="tabs">
+      <button class="tab on" data-tab="ag">Agendamentos</button>
+      <button class="tab" data-tab="cl">Clientes</button>
+    </div>
+    <div class="filters" id="filters">
+      <input type="search" id="q" placeholder="Buscar cliente, pet ou serviço">
+      <select id="fStatus"><option value="">Todos os status</option><option>Agendado</option><option>Concluído</option><option>Cancelado</option></select>
+      <input type="date" id="fData">
+    </div>
+    <div class="tablebox"><table><thead id="thead"></thead><tbody id="tbody"></tbody></table><div class="empty" id="empty" hidden></div></div>
+  </div>
+</div>
+
+<dialog id="dlg"></dialog>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, doc, getDoc, getDocs, updateDoc, collection, collectionGroup } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { firebaseConfig } from "./firebase-config.js";
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const brl = n => Number(n || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const fmtDate = d => /^\d{4}-\d{2}-\d{2}$/.test(d) ? d.split("-").reverse().join("/") : (d || "");
+const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+
+if (firebaseConfig.apiKey.startsWith("COLE")) {
+  $("#loginErr").textContent = "Preencha o firebase-config.js primeiro.";
+  $("#loginBtn").disabled = true;
+  throw new Error("Firebase não configurado");
+}
+const app = initializeApp(firebaseConfig), auth = getAuth(app), db = getFirestore(app);
+let bookings = [], users = {}, tab = "ag";
+
+$("#loginForm").onsubmit = async e => {
+  e.preventDefault(); $("#loginErr").textContent = "";
+  try { await signInWithEmailAndPassword(auth, $("#email").value, $("#senha").value); }
+  catch { $("#loginErr").textContent = "E-mail ou senha incorretos."; }
+};
+$("#logout").onclick = () => signOut(auth);
+$("#refresh").onclick = load;
+
+onAuthStateChanged(auth, async u => {
+  if (!u) { $("#app").hidden = true; $("#login").hidden = false; return; }
+  try {
+    const a = await getDoc(doc(db, "admins", u.uid));
+    if (!a.exists()) throw new Error();
+  } catch {
+    await signOut(auth);
+    $("#loginErr").textContent = "Esta conta não tem permissão de administrador.";
+    return;
+  }
+  $("#login").hidden = true; $("#app").hidden = false;
+  load();
+});
+
+async function load() {
+  try {
+    const [us, bs] = await Promise.all([getDocs(collection(db, "users")), getDocs(collectionGroup(db, "agendamentos"))]);
+    users = {}; us.forEach(d => users[d.id] = d.data());
+    bookings = bs.docs.map(d => ({ ...d.data(), id: d.id, uid: d.ref.parent.parent.id, ref: d.ref }));
+    bookings.sort((a, b) => (b.criadoEm?.seconds || 0) - (a.criadoEm?.seconds || 0));
+    render();
+  } catch (err) {
+    console.error(err);
+    alert("Erro ao carregar dados. Verifique se as regras do Firestore foram publicadas.");
+  }
+}
+
+const nomeCliente = uid => { const u = users[uid]; return u ? `${u.nome || ""} ${u.sobrenome || ""}`.trim() : "—"; };
+
+function render() {
+  const ativos = bookings.filter(b => b.status !== "Cancelado");
+  const stats = [
+    ["Agendamentos", bookings.length],
+    ["Hoje", bookings.filter(b => b.data === today() && b.status !== "Cancelado").length],
+    ["Pendentes", bookings.filter(b => (b.status || "Agendado") === "Agendado").length],
+    ["Receita", brl(ativos.reduce((s, b) => s + Number(b.valorPago || 0), 0))],
+    ["Clientes", Object.keys(users).length]
+  ];
+  $("#stats").innerHTML = stats.map(([l, v]) => `<div class="stat"><small>${l}</small><span class="num">${esc(v)}</span></div>`).join("");
+  $("#filters").hidden = tab !== "ag";
+  tab === "ag" ? renderBookings() : renderClients();
+}
+
+function renderBookings() {
+  const q = $("#q").value.toLowerCase(), st = $("#fStatus").value, dt = $("#fData").value;
+  const list = bookings.filter(b =>
+    (!st || (b.status || "Agendado") === st) && (!dt || b.data === dt) &&
+    (!q || [nomeCliente(b.uid), b.pet, b.servico].join(" ").toLowerCase().includes(q)));
+  $("#thead").innerHTML = "<tr><th>Data</th><th>Horário</th><th>Cliente</th><th>Pet</th><th>Serviço</th><th>Total</th><th>Status</th></tr>";
+  $("#tbody").innerHTML = list.map((b, i) => {
+    const s = b.status || "Agendado";
+    return `<tr data-i="${bookings.indexOf(b)}"><td>${esc(fmtDate(b.data))}</td><td>${esc(b.horario)}</td><td>${esc(nomeCliente(b.uid))}</td><td>${esc(b.pet)}</td><td>${esc(b.servico)}</td><td>${brl(b.total)}</td><td><span class="pill ${esc(s)}">${esc(s)}</span></td></tr>`;
+  }).join("");
+  showEmpty(!list.length, "Nenhum agendamento encontrado.");
+}
+
+function renderClients() {
+  const rows = Object.entries(users).map(([uid, u]) => {
+    const bs = bookings.filter(b => b.uid === uid && b.status !== "Cancelado");
+    return `<tr style="cursor:default"><td>${esc(nomeCliente(uid))}</td><td>${esc(u.email)}</td><td>${esc(u.telefone)}</td><td>${bs.length}</td><td>${brl(bs.reduce((s, b) => s + Number(b.valorPago || 0), 0))}</td></tr>`;
+  });
+  $("#thead").innerHTML = "<tr><th>Nome</th><th>E-mail</th><th>Telefone</th><th>Agendamentos</th><th>Total gasto</th></tr>";
+  $("#tbody").innerHTML = rows.join("");
+  showEmpty(!rows.length, "Nenhum cliente cadastrado.");
+}
+
+function showEmpty(on, msg) { $("#empty").hidden = !on; $("#empty").textContent = msg; }
+
+$("#tbody").onclick = e => {
+  const tr = e.target.closest("tr[data-i]"); if (!tr) return;
+  const b = bookings[tr.dataset.i], u = users[b.uid] || {}, t = b.triagem || {};
+  const st = b.status || "Agendado";
+  $("#dlg").innerHTML = `
+    <h2>${esc(b.servico)}</h2>
+    <dl>
+      <dt>Cliente</dt><dd>${esc(nomeCliente(b.uid))}</dd>
+      <dt>Contato</dt><dd>${esc(u.telefone)} · ${esc(u.email)}</dd>
+      <dt>Pet</dt><dd>${esc(b.pet)}</dd>
+      <dt>Item</dt><dd>${esc(b.item)}${b.adicional ? " + " + esc(b.adicional) : ""}</dd>
+      <dt>Data / hora</dt><dd>${esc(fmtDate(b.data))} às ${esc(b.horario)}</dd>
+      <dt>Pagamento</dt><dd>${esc(b.pagamento)} · ${brl(b.valorPago)} de ${brl(b.total)}</dd>
+      <dt>Comportamento</dt><dd>${esc(t.comportamentos) || "—"}</dd>
+      <dt>Alergias</dt><dd>${esc(t.alergia) || "—"}</dd>
+      <dt>Produtos</dt><dd>${esc(t.produtos) || "—"}</dd>
+    </dl>
+    <div class="row">
+      <select id="newStatus">${["Agendado", "Concluído", "Cancelado"].map(s => `<option ${s === st ? "selected" : ""}>${s}</option>`).join("")}</select>
+      <button class="btn" id="saveStatus">Salvar</button>
+      <button class="btn ghost" id="closeDlg">Fechar</button>
+    </div>`;
+  $("#closeDlg").onclick = () => $("#dlg").close();
+  $("#saveStatus").onclick = async ev => {
+    ev.target.disabled = true;
+    try { await updateDoc(b.ref, { status: $("#newStatus").value }); b.status = $("#newStatus").value; $("#dlg").close(); render(); }
+    catch (err) { console.error(err); alert("Não foi possível salvar. Confira as regras do Firestore."); ev.target.disabled = false; }
+  };
+  $("#dlg").showModal();
+};
+
+document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
+  tab = t.dataset.tab;
+  document.querySelectorAll(".tab").forEach(x => x.classList.toggle("on", x === t));
+  render();
+});
+["q", "fStatus", "fData"].forEach(id => $("#" + id).oninput = renderBookings);
+</script>
+</body>
+</html>
