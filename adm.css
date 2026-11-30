@@ -1,0 +1,31 @@
+/* ---- Painel do administrador + novos status ---- */
+.badge.conf{ background:rgba(36,99,200,0.14); color:#1b4a9c; }
+.badge.refused{ background:rgba(36,31,19,0.12); color:var(--ink-soft); }
+
+.admin-filters{
+  display:flex; gap:8px; overflow-x:auto; padding-bottom:12px; margin-bottom:4px;
+}
+.admin-filters::-webkit-scrollbar{ height:0; }
+.chip{
+  flex:none; border:2px solid var(--ink); background:transparent; color:var(--ink);
+  font-family:'Inter',sans-serif; font-weight:600; font-size:12px;
+  padding:7px 12px; border-radius:999px; cursor:pointer; white-space:nowrap;
+}
+.chip.active{ background:var(--ink); color:var(--yellow); }
+
+.adm-client{ font-weight:600; color:var(--ink); }
+.adm-triagem{
+  margin-top:8px; padding:8px 10px; border-radius:10px;
+  background:rgba(36,31,19,0.06); font-size:12px; line-height:1.5; color:var(--ink-soft);
+}
+.adm-triagem b{ color:var(--ink); }
+
+.adm-actions{ display:flex; gap:8px; margin-top:12px; }
+.btn-sm{
+  flex:1; border:none; border-radius:10px; padding:10px 8px;
+  font-family:'Inter',sans-serif; font-weight:700; font-size:12.5px; cursor:pointer; color:#fff;
+}
+.btn-sm:active{ transform:scale(0.97); }
+.btn-sm[disabled]{ opacity:0.5; cursor:not-allowed; }
+.btn-ok{ background:var(--teal); }
+.btn-no{ background:var(--coral); }
